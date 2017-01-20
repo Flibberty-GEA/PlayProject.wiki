@@ -67,10 +67,41 @@ Besides that, we’ll create a service layer. This is not strictly necessary, bu
 
 **2) Интеграция наших models со slick**
 
-Теперь пришло время, чтобы преобразовать наши модели для гладких объектов, т.е. предоставить информацию для скользким для сопоставления между классами и таблицами.
+Теперь пришло время преобразовать наши модели в slick объекты, т.е. предоставить информацию для slick для сопоставления(маппинга) между классами и таблицами.
 
-В нашем случае, мы хотим сопоставить класс пользователей / экземпляров. Наш случай класс не будет страдать каких-либо изменений, но нам нужно создать еще один класс, который говорит скользким, как отобразить. Я хотел бы назвать те классы, что-то вроде XTableDef, где Х представляет собой название модели (кейс) класса, но вы можете дать им разные имена.
-Now it’s time to convert our models to slick objects, i.e. provide information for slick to map between classes and tables.
+В нашем случае, мы хотим сопоставить(case) класс/экземпляры User. Наш case class не будет подвергаться каким-либо изменениям, но нам нужно создать еще один класс, который скажет slick, как мапить. Я хотел бы назвать такие классы, как-то вроде XTableDef, где Х представляет собой название модели (case) класса, но вы можете дать им другие имена.
 
-In our case, we want to map the User class/instances. Our case class will suffer no changes, but we need to create another class that tells slick how to map. I like to name those classes something like XTableDef, where X is the name of the model (case) class, but you can give them different names.
+Создадим UserTableDef.scala
 
+Отметим, что O.PrimaryKey и O.AutoInc указывают Slick, что столбец ID является первичным ключом, и он должен инкрементироваться на самой БД.
+
+Теперь мы должны адаптировать наш Users object, который был использован, чтобы сделать запросы.
+
+Чтобы получить объект базы данных(database object), мы можем добавить в object Users.scala
+> val dbConfig = DatabaseConfigProvider.get[JdbcProfile](Play.current)
+
+Мы также должны создать запрос к таблице(table query). Этот объект(table query object) будет мапить в таблицу, то есть все запросы выполняются с помощью этого объекта
+> val users = TableQuery[UserTableDef]
+
+Теперь переделаем методы для использования базу данных вместо того чтобы хранить всех пользователей в памяти. Это изменит сигнатуру методов, что приводет к изменениям в сервисах(service) и, возможно, контроллерах(controllers). Все изменения каснуться object Users.scala
+
+**3) Добавим database evolution**
+
+
+Play evolutions include a Ups and a Downs sections. The Downs section can be applied if Play thinks something went wrong and needs to rollback. You can disable this feature - may be danger to have downs in production - in the configurations with
+
+Database evolutions позволяют описывать миграции при добавлении новых таблиц, изменять их или удалить некоторые из них. Так как база данных должна быть пустой на данный момент, эволюция позаботиться о добавлении таблицы пользователя (User table).
+
+[Play evolutions](https://www.playframework.com/documentation/2.4.x/Evolutions) включают в себя Ups и Downs sections. Downs section может быть применен, если Play думает, что что-то пошло не так и нужно откатить. Вы можете отключить эту функцию (может быть опасно иметь спады(downs) в продакшене) в настройках conf/application.conf
+> play.evolutions.autoApplyDowns=false
+
+
+Сценарии эволюции(evolution scripts) должны находиться в каталоге conf/evolutions/%databaseName% с утверждённым названием скрипта 1.sql, увеличивающимся для каждой эволюции. Play отслеживает, какие эволюций уже применялись в таблице под названием play_evolutions.
+
+Наш эволюционный сценарий 1.sql
+
+# Поиграй с этим :)
+
+Теперь все должно подниматься и работать! [Финальная версия](https://github.com/pedrorijo91/play-slick3-steps/tree/step3) доступна на Github в случае, если вы хотите кое-что проверить.
+
+Проверяйте на localhost:900
