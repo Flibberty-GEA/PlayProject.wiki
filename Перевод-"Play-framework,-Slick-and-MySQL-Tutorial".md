@@ -56,8 +56,6 @@ Besides that, we’ll create a service layer. This is not strictly necessary, bu
 
 **1) Добавьте настройки в conf/application.conf**
 
- Whatever the name you choose to the database (if you prefer other name to playScalaSlickExample), make sure it exists before starting the application.
-
 Нам необходимо указать, каким образом play application подключается к базе данных. Следующие строки определяют драйвер базы данных, в этом случае MySQL, а также ее пользователя и пароль. Как бы вы не назвали вашу БД (если вы предпочитаете можете указать другое название, а не playScalaSlickExample), убедитесь, что эта БД существует перед запуском приложения.
 > slick.dbs.default.driver = "slick.driver.MySQLDriver$"
 > slick.dbs.default.db.driver = "com.mysql.jdbc.Driver"
@@ -104,4 +102,4 @@ Database evolutions позволяют описывать миграции пр�
 
 Теперь все должно подниматься и работать! [Финальная версия](https://github.com/pedrorijo91/play-slick3-steps/tree/step3) доступна на Github в случае, если вы хотите кое-что проверить.
 
-Проверяйте на localhost:900
+Проверяйте на [localhost:9000](http://localhost:9000/)
