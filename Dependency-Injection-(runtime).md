@@ -1,0 +1,1 @@
+[перевод](https://www.playframework.com/documentation/2.5.x/ScalaDependencyInjection#Play-libraries)
