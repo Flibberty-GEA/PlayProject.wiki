@@ -63,8 +63,10 @@ Guice может автоматически создать экземпляр л
 
 Мы рекомендуем всегда использовать генератор внедренных маршрутов. Генератор статических маршрутов существует в первую очередь в качестве инструмента для помощи миграции, так чтобы существующие проекты не должны были делать все свои контроллеры не статическими сразу.
 
+При использовании генератора статических маршрутов, вы можете указать, что действие имеет внедренный контроллер предваряя действие с @, например, так:
 
+> GET        /some/path           @controllers.Application.index
 
-If using the static routes generator, you can indicate that an action has an injected controller by prefixing the action with @, like so:
-
+# [Жизненный цикл компонента](https://www.playframework.com/documentation/2.5.x/ScalaDependencyInjection#component-lifecycle)
+//TODO
 
