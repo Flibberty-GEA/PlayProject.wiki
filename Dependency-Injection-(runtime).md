@@ -67,6 +67,50 @@ Guice может автоматически создать экземпляр л
 
 > GET        /some/path           @controllers.Application.index
 
-# [Жизненный цикл компонента](https://www.playframework.com/documentation/2.5.x/ScalaDependencyInjection#component-lifecycle)
-//TODO
+# Жизненный цикл компонента
 
+Система внедрения зависимостей управляет жизненным циклом внедряемых компонентов, создавая их по мере необходимости и внедряя их в другие компоненты. Вот как работает жизненный цикл компонента:
+* **Новые экземпляры создаются каждый раз, когда требуется компонент.** Если компонент используется более чем один раз, то, по умолчанию, будет создано несколько экземпляров компонента. Если вы хотите только один экземпляр компонента, то вам необходимо пометить его как [singleton](https://www.playframework.com/documentation/2.5.x/ScalaDependencyInjection#Singletons).
+* **Экземпляры создаются лениво, когда они необходимы.** Если компонент никогда не используется другим компонентом, то он не будет создан вообще. Это, как правило, то, что вы хотите. Для большинства компонентов нет никакого смысла создавать их, пока они не нужны. Тем не менее, в некоторых случаях вы хотите загружать компоненты сразу, даже если они не используются другим компонентом. Например, вы можете захотеть послать сообщение удаленной системе или разогреть кэш при запуске приложения. Вы можете заставить компонент быть созданным без немедленно с помощью нетерпеливого связывания ([ eager binding](https://www.playframework.com/documentation/2.5.x/ScalaDependencyInjection#Eager-bindings)).
+* **Экземпляры не очищаются автоматически**, выходя за рамки стандартной сборки мусора. Компоненты будут обнаружены сборщиком мусора, когда они больше ни на кого не ссылаются, но сам фреймворк не делает ничего особенного, чтобы закрыть компонент, как например вызов метода **close**. Тем не менее, Play предоставляет особый тип компонента, который называется **ApplicationLifecycle**, который позволяет зарегистрировать компоненты, как кандидаты на выключение, [когда приложение останавливается](https://www.playframework.com/documentation/2.5.x/ScalaDependencyInjection#Stopping/cleaning-up).
+
+# Singletons
+
+Иногда вы можете иметь компонент, который содержит некоторое состояние, например, кэш, или соединение с внешним ресурсом, или компонент может быть дорогим для создания. В этих случаях может быть важно, чтобы был только один экземпляр этого компонента. Это может быть достигнуто с помощью аннотации [@Singleton](https://docs.oracle.com/javaee/7/api/javax/inject/Singleton.html):
+
+>       import javax.inject._
+>       
+>       @Singleton
+>       class CurrentSharePrice {
+>         @volatile private var price = 0
+>       
+>         def set(p: Int) = price = p
+>         def get = price
+>       }
+
+# Остановка / очистка
+
+Некоторые компоненты, возможно, должны быть очищены, когда Play выключается, например, чтобы остановить пул потоков. Play предоставляет компонент [ApplicationLifecycle](https://www.playframework.com/documentation/2.5.x/api/scala/index.html#play.api.inject.ApplicationLifecycle), который может использоваться для регистрации хуков (**hooks**), чтобы остановить ваш компонент, когда Play выключается:
+
+>       import scala.concurrent.Future
+>       import javax.inject._
+>       import play.api.inject.ApplicationLifecycle
+>       
+>       @Singleton
+>       class MessageQueueConnection @Inject() (lifecycle: ApplicationLifecycle) {
+>         val connection = connectToMessageQueue()
+>         lifecycle.addStopHook { () =>
+>           Future.successful(connection.stop())
+>         }
+>       
+>         //...
+>       }
+
+
+ApplicationLifecycle остановит все компоненты в обратном порядке от того, когда они были созданы. Это означает, что любые компоненты, которые зависят от того, может по-прежнему безопасно использовать в стоп-крючок вашего компонента. Потому что ты зависим от них, они должны были быть созданы, прежде чем ваш компонент был, и, следовательно, не будет остановлен до тех пор, после того, как ваш компонент будет остановлен.
+
+The ApplicationLifecycle will stop all components in reverse order from when they were created. This means any components that you depend on can still safely be used in your component’s stop hook. Because you depend on them, they must have been created before your component was, and therefore won’t be stopped until after your component is stopped.
+
+Примечание: Очень важно, чтобы убедиться, что все компоненты, которые регистрируют стоп-крючок одноэлементны. Любые компоненты, не являющиеся Singleton, которые регистрируют стоп-перехватчики потенциально может быть источником утечки памяти, так как новая остановка крючок будет зарегистрирован каждый раз, когда создается компонент.
+
+Note: It’s very important to ensure that all components that register a stop hook are singletons. Any non singleton components that register stop hooks could potentially be a source of memory leaks, since a new stop hook will be registered each time the component is created.
