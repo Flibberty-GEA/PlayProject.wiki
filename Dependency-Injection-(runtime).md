@@ -203,3 +203,83 @@ You can also disable the automatic registration of a module named Module in the 
 
 Примечание: В большинстве случаев, если вам нужно получить доступ к **Configuration** при создании компонента, вы должны вводить объект **Configuration** в сам компонент или в поставщика (**Provider**) компонента. После этого вы можете прочитать **Configuration** при создании компонента. Вы, как правило, не должны читать **Configuration** при создании привязки для компонента.
 
+### Eager bindings
+
+В приведенном выше коде, новые объекты **EnglishHello** и **GermanHello** будут создаваться каждый раз, когда они используются. Если вы хотите создавать эти объекты один раз, возможно, потому, что они дорогие для создания, то вы должны использовать аннотацию **@Singleton**, как [описано выше](https://www.playframework.com/documentation/2.5.x/ScalaDependencyInjection#Singletons). Если вы хотите создать их один раз, а также создать их сразу, когда приложение запускается, а не лениво, когда они необходимы, то вы можете связывать используя [eager singleton](https://github.com/google/guice/wiki/Scopes#eager-singletons) Guice.
+
+>       import com.google.inject.AbstractModule
+>       import com.google.inject.name.Names
+>       
+>       class Module extends AbstractModule {
+>         def configure() = {
+>       
+>           bind(classOf[Hello])
+>             .annotatedWith(Names.named("en"))
+>             .to(classOf[EnglishHello]).asEagerSingleton
+>       
+>           bind(classOf[Hello])
+>             .annotatedWith(Names.named("de"))
+>             .to(classOf[GermanHello]).asEagerSingleton
+>         }
+>       }
+
+Нетерпеливые синглтоны можно использовать для запуска сервисов при запуске приложения. Они часто сочетаются с [хуком выключения](https://www.playframework.com/documentation/2.5.x/ScalaDependencyInjection#Stopping/cleaning-up), так что сервисы могут очистить свои ресурсы, когда приложение останавливается.
+
+## Play libraries
+
+[//TODO](https://www.playframework.com/documentation/2.5.x/ScalaDependencyInjection#play-libraries)
+
+## Исключение модулей
+
+Если есть модуль, который вы не хотите загружать, вы можете исключить его, присоединяя его к свойству **play.modules.disabled** в **application.conf**:
+
+> play.modules.disabled += "play.api.db.evolutions.EvolutionsModule"
+
+# Управление циклическими зависимостями
+
+Циклические зависимости возникают, когда один из ваших компонентов зависит от другого компонента, который зависит от исходного компонента (прямо или косвенно). Например:
+
+>       import javax.inject.Inject
+>       
+>       class Foo @Inject() (bar: Bar)
+>       class Bar @Inject() (baz: Baz)
+>       class Baz @Inject() (foo: Foo)
+
+В этом случае **Foo** зависит от **Bar**, который зависит от **Baz**, который зависит от **Foo**. Таким образом, вы не сможете создать экземпляр любого из этих классов. Вы можете обойти эту проблему с помощью **Provider**:
+
+>       import javax.inject.{ Inject, Provider }
+>       
+>       class Foo @Inject() (bar: Bar)
+>       class Bar @Inject() (baz: Baz)
+>       class Baz @Inject() (foo: Provider[Foo])
+
+Как правило, циклические зависимости могут быть урегулированными путем расчленения ваших компонентов на более атомарные, или найти более обособленный компонент для биндинга. Распространенной проблемой является зависимость от **Application**. Когда ваш компонент зависит от **Application**, это говорит, что ему нужно полное приложение целиком, чтобы делать свою работу; как правило, это не так. Ваши зависимости должны быть от более обособленных компонентов (например, **Environment**), которые имеют специальные функции нужные вам. В крайнем случае вы можете обойти эту проблему путем введения **Provider[Application]**.
+
+# Дополнительно: Наследование (extending) от GuiceApplicationLoader
+
+Внедрение зависимостей в рантайме в Play являются загруженными изначально (bootstrapped) классом [GuiceApplicationLoader](https://www.playframework.com/documentation/2.5.x/api/scala/index.html#play.api.inject.guice.GuiceApplicationLoader). Этот класс загружает все модули, подает модули в Guice, а затем использует Guice для создания приложения. Если вы хотите контролировать, как Guice инициализирует приложение, то вы можете наследовать класс **GuiceApplicationLoader**.
+
+Есть несколько методов, которые можно переопределить, но вам, как правило, хотите переопределить метод **builder**. Этот метод считывает [ApplicationLoader.Context](https://www.playframework.com/documentation/2.5.x/api/scala/index.html#play.api.ApplicationLoader$$Context) и создает [GuiceApplicationBuilder](https://www.playframework.com/documentation/2.5.x/api/scala/index.html#play.api.inject.guice.GuiceApplicationBuilder). Ниже вы можете увидеть стандартную реализацию для **builder**, которую вы можете изменить так как вам нужно. Вы можете узнать, как использовать **GuiceApplicationBuilder** в разделе о [тестировании с Guice](https://www.playframework.com/documentation/2.5.x/ScalaTestingWithGuice).
+
+>       import play.api.ApplicationLoader
+>       import play.api.Configuration
+>       import play.api.inject._
+>       import play.api.inject.guice._
+>       
+>       class CustomApplicationLoader extends GuiceApplicationLoader() {
+>         override def builder(context: ApplicationLoader.Context): GuiceApplicationBuilder = {
+>           val extra = Configuration("a" -> 1)
+>           initialBuilder
+>             .in(context.environment)
+>             .loadConfig(extra ++ context.initialConfiguration)
+>             .overrides(overrides(context): _*)
+>         }
+>       }
+
+Когда вы переопределяете [ApplicationLoader](https://www.playframework.com/documentation/2.5.x/api/scala/index.html#play.api.ApplicationLoader) вам нужно сообщить Play. Добавьте следующий параметр к **application.conf**:
+
+> play.application.loader = "modules.CustomApplicationLoader"
+
+Вы не ограничены использованием Guice для внедрения зависимостей. Переопределяя **ApplicationLoader** вы можете взять под свой контроль, как инициализировать приложение. Узнайте больше в [следующем разделе](https://www.playframework.com/documentation/2.5.x/ScalaCompileTimeDependencyInjection) о DI во время компиляции.
+
+[источник](https://www.playframework.com/documentation/2.5.x/ScalaDependencyInjection)
