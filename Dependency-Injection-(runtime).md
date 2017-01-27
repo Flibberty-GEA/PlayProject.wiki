@@ -106,11 +106,100 @@ Guice может автоматически создать экземпляр л
 >         //...
 >       }
 
+**ApplicationLifecycle** остановит все компоненты в обратном порядке от того, когда они были созданы. Это означает, что любые компоненты, от которых вы зависите, могут быть по-прежнему безопасно использованы в стоп-хуке ваших компонентов. Так как вы зависимы от них, они должны были быть созданы, прежде чем ваш компонент, и, следовательно, не будут остановлены, после того, как ваш компонент будет остановлен.
 
-ApplicationLifecycle остановит все компоненты в обратном порядке от того, когда они были созданы. Это означает, что любые компоненты, которые зависят от того, может по-прежнему безопасно использовать в стоп-крючок вашего компонента. Потому что ты зависим от них, они должны были быть созданы, прежде чем ваш компонент был, и, следовательно, не будет остановлен до тех пор, после того, как ваш компонент будет остановлен.
+Примечание: Очень важно убедиться, что все компоненты, которые регистрируют стоп-хук являются singleton'ами. Любые компоненты, не являющиеся singleton, которые регистрируют стоп-хуки потенциально могут быть источниками утечки памяти, так как новый стоп-хук будет зарегистрирован каждый раз, когда создается компонент.
 
-The ApplicationLifecycle will stop all components in reverse order from when they were created. This means any components that you depend on can still safely be used in your component’s stop hook. Because you depend on them, they must have been created before your component was, and therefore won’t be stopped until after your component is stopped.
+# Предоставление пользовательских привязок (custom bindings)
 
-Примечание: Очень важно, чтобы убедиться, что все компоненты, которые регистрируют стоп-крючок одноэлементны. Любые компоненты, не являющиеся Singleton, которые регистрируют стоп-перехватчики потенциально может быть источником утечки памяти, так как новая остановка крючок будет зарегистрирован каждый раз, когда создается компонент.
+Это считается хорошей практикой определять трэйт для компонента, а делать другие классы зависимыми от этого трэйта, а не реализации компонента. Делая это, вы можете вводить различные реализации, например, внедрять реализацию мока при тестировании приложения.
 
-Note: It’s very important to ensure that all components that register a stop hook are singletons. Any non singleton components that register stop hooks could potentially be a source of memory leaks, since a new stop hook will be registered each time the component is created.
+В этом случае система DI должена знать, какая реализация должна быть связана с этим трэйтом. Способ. который мы рекомендуем вам объявить связь, зависит от того, какое приложение Play вы пишите: для конечного пользователя Play, или если вы пишете библиотеку, которую используют другие приложения Play.
+
+## Play applications
+
+Хотя Play действительно обеспечивает API связывания (binding), этот API несколько ограничено, и не позволит вам в полной мере воспользоваться силой фреймворка, который вы используете.
+
+Поскольку Play обеспечивает поддержку Guice из коробки, приведенные ниже примеры показывают, как обеспечить привязки с Guice.
+
+### Binding annotations
+
+Самый простой способ связать реализацию с интерфейсом является использование аннотаций Guice [@ImplementedBy](https://google.github.io/guice/api-docs/latest/javadoc/index.html?com/google/inject/ImplementedBy.html). Например:
+
+>       import com.google.inject.ImplementedBy
+>       
+>       @ImplementedBy(classOf[EnglishHello])
+>       trait Hello {
+>         def sayHello(name: String): String
+>       }
+>       
+>       class EnglishHello extends Hello {
+>         def sayHello(name: String) = "Hello " + name
+>       }
+
+### Programmatic bindings
+
+В некоторых более сложных ситуациях, вы можете захотеть обеспечить более сложные привязки, например, когда у вас есть несколько реализаций одного трэйта, которые обозначены [@Named](https://docs.oracle.com/javaee/7/api/javax/inject/Named.html) аннотациями. В этих случаях, вы можете реализовать собственный модуль Guice:
+
+>       import com.google.inject.AbstractModule
+>       import com.google.inject.name.Names
+>       
+>       class Module extends AbstractModule {
+>         def configure() = {
+>       
+>           bind(classOf[Hello])
+>             .annotatedWith(Names.named("en"))
+>             .to(classOf[EnglishHello])
+>       
+>           bind(classOf[Hello])
+>             .annotatedWith(Names.named("de"))
+>             .to(classOf[GermanHello])
+>         }
+>       }
+
+Если вы назовёте этот модуль **Module** и поместите его в корневой пакет, он будет автоматически зарегистрирован Play. В качестве альтернативы, если вы хотите дать ему другое имя или поместить его в другой пакет, вы можете зарегистрировать его с помощью Play, присоединяя его полное имя класса в список **play.modules.enabled** в **application.conf**:
+
+> play.modules.enabled += "modules.HelloModule"
+
+You can also disable the automatic registration of a module named Module in the root package by adding it to the disabled modules:
+Вы также можете отключить автоматическую регистрацию модуля с именем Module в корневом пакете, добавив его к отключенным модулям:
+
+> play.modules.disabled += "Module"
+
+### Configurable bindings
+
+Иногда вы можете захотеть прочитать Play **Configuration** или использовать **ClassLoader** при настройке Guice привязок. Вы можете получить доступ к этим объектам, добавляя их в конструктор вашего модуля.
+
+В приведенном ниже примере, биндинг **Hello** для каждого языка считывается из конфигурационного файла. Это позволяет новые связки **Hello** добавлять путем добавления новых параметров в файле **application.conf**.
+
+>       import com.google.inject.AbstractModule
+>       import com.google.inject.name.Names
+>       import play.api.{ Configuration, Environment }
+>       
+>       class Module(
+>                     environment: Environment,
+>                     configuration: Configuration) extends AbstractModule {
+>         def configure() = {
+>           // Expect configuration like:
+>           // hello.en = "myapp.EnglishHello"
+>           // hello.de = "myapp.GermanHello"
+>           val helloConfiguration: Configuration =
+>           configuration.getConfig("hello").getOrElse(Configuration.empty)
+>           val languages: Set[String] = helloConfiguration.subKeys
+>           // Iterate through all the languages and bind the
+>           // class associated with that language. Use Play's
+>           // ClassLoader to load the classes.
+>           for (l <- languages) {
+>             val bindingClassName: String = helloConfiguration.getString(l).get
+>             val bindingClass: Class[_ <: Hello] =
+>               environment.classLoader.loadClass(bindingClassName)
+>                 .asSubclass(classOf[Hello])
+>             bind(classOf[Hello])
+>               .annotatedWith(Names.named(l))
+>               .to(bindingClass)
+>           }
+>         }
+>       }
+
+Примечание: В большинстве случаев, если вам нужно получить доступ к **Configuration** при создании компонента, вы должны вводить объект **Configuration** в сам компонент или в поставщика (**Provider**) компонента. После этого вы можете прочитать **Configuration** при создании компонента. Вы, как правило, не должны читать **Configuration** при создании привязки для компонента.
+
